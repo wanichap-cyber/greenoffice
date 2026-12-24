@@ -1,5 +1,5 @@
-// ตั้งค่า 2 ค่านี้หลังติดตั้ง Apps Script (ดู README.md) ถ้า API_URL ว่าง เว็บจะทำงานโหมดตัวอย่าง
+// ค่าที่เชื่อมหน้าเว็บกับหลังบ้าน Apps Script ทั้งสองค่านี้เปิดเผยได้
 const CONFIG = {
-  API_URL: '',          // https://script.google.com/macros/s/xxxxx/exec
-  GOOGLE_CLIENT_ID: '', // xxxxx.apps.googleusercontent.com
+  API_URL: 'https://script.google.com/macros/s/AKfycbzA5CQYkN-pUyaws7OpDN-n08PMzjzdhnXLtRU8PUuvchDesHMeMJHcNTLWEZGHAFg/exec',
+  GOOGLE_CLIENT_ID: '302717444707-7d37kthcg149h5d9ve21e9dklno9gc8n.apps.googleusercontent.com',
 };
