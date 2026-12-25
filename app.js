@@ -15,20 +15,23 @@ async function call(body){const r=await fetch(CONFIG.API_URL,body?{method:'POST'
 let chain=Promise.resolve(),waiting=0;
 async function act(action,data){ // ทำทีละคำสั่งตามลำดับ และวาดหน้าใหม่เมื่อคำสั่งสุดท้ายเสร็จ กันค่าที่กำลังพิมพ์หาย
  let msg='',ok=false;waiting++;nact++;document.body.classList.add('busy');if(LIVE)toast('กำลังบันทึก…',6e4);
- const job=chain.then(async()=>{try{S={...EMPTY,...(LIVE?await call({action,data}):demo(action,data||{}))};ok=true}
+ const job=chain.then(async()=>{try{S={...EMPTY,...(LIVE?await call({action,data}):demo(action,data||{}))};ok=true;bus?.postMessage(1)}
   catch(e){if(e.code=='login'){S={...EMPTY,...(PUB||{})};session=null;put(sessionStorage,'sgo-s',null)}msg=e instanceof TypeError||e instanceof SyntaxError?'เชื่อมต่อระบบไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่':e.message}
   waiting--;if(!waiting){document.body.classList.remove('busy');if(S.role){redraw();pub()}else location.hash='login'}
   if(msg)toast(msg);else if(LIVE&&!waiting)toast('บันทึกแล้ว',2500);return ok});
  chain=job;return job}
 let PUB=null;
-// ดึงข้อมูลใหม่ทุก 1 นาทีเมื่อเปิดหน้าอยู่ ไม่วาดทับช่องที่กำลังพิมพ์หรือไฟล์ที่เลือกไว้
-let syncing=false,stale=false,seen=Date.now(),nact=0;
-const SYNC=60000,clock=(e='')=>{const c=$('syn');if(c)c.textContent=e||`อัปเดตล่าสุด ${new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})} น.`};
-const typing=()=>{const e=document.activeElement,v=$('dv');return cur in V&&(v.contains(e)&&e.matches('input,textarea,select')||[...v.querySelectorAll('input[type=file]')].some(i=>i.files.length))};
-function paint(){if(cur in V){if(typing()){stale=true}else{stale=false;redraw()}}else if(cur=='results')results();else if(cur=='home')home();pub()}
-async function sync(force){if(!LIVE||document.hidden||syncing||waiting)return;if(stale&&!typing())paint();if(S.role&&!force&&Date.now()-seen>9e5)return clock('หยุดอัปเดตเพราะไม่มีการใช้งาน แตะหน้าจอเพื่ออัปเดตต่อ');syncing=true;const n=nact,role=S.role;
+// ดึงข้อมูลใหม่ทุก 15 วินาที แท็บอื่นในเบราว์เซอร์เดียวกันรู้ทันทีเมื่อมีการบันทึก ไม่วาดทับสิ่งที่กำลังกรอก
+let syncing=false,again=false,stale=0,seen=Date.now(),touch=0,nact=0;
+const SYNC=15000,IDLE=9e5,clock=(e='')=>{const c=$('syn');if(c)c.textContent=e||`อัปเดตล่าสุด ${new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'})} น.`};
+let bus=null;try{bus=new BroadcastChannel('sgo');bus.onmessage=()=>sync(true)}catch(e){}
+// ช่องที่มี id เก็บร่างไว้แล้ว วาดใหม่ได้ เลี่ยงเฉพาะไฟล์ที่เลือกไว้ ช่องที่ไม่มีร่าง และช่วงที่เพิ่งพิมพ์หรือเลือกเมนู
+const busy=()=>{const v=$('dv'),e=document.activeElement;return[...v.querySelectorAll('input[type=file]')].some(i=>i.files.length)||[...v.querySelectorAll('.scf input,.scf textarea')].some(i=>i.type=='checkbox'?i.checked!=i.defaultChecked:i.value!=i.defaultValue)||(v.contains(e)&&e.matches('input,textarea,select')&&Date.now()-touch<5000)};
+function paint(){clearTimeout(stale);if(cur in V){if(busy()){stale=setTimeout(paint,3000);return}redraw()}else if(cur=='results')results();else if(cur=='home')home();pub()}
+async function sync(force){if(!LIVE)return;if(syncing){if(force===true)again=true;return}if(waiting)return;
+ if(force!==true&&Date.now()-seen>IDLE&&(S.role||document.hidden))return clock('หยุดอัปเดตเพราะไม่มีการใช้งาน แตะหน้าจอเพื่ออัปเดตต่อ');syncing=true;const n=nact,role=S.role;
  try{const j=await call(role?{action:'load'}:undefined);if(n==nact&&!waiting&&role==S.role){const N={...EMPTY,...j},ch=JSON.stringify(N)!=JSON.stringify(S);if(!role)PUB=j;S=N;if(ch){paint();toast('มีข้อมูลใหม่ อัปเดตหน้าเว็บแล้ว',2500)}clock()}}
- catch(e){if(e.code=='login'&&role==S.role){S={...EMPTY,...(PUB||{})};session=null;put(sessionStorage,'sgo-s',null);route(true);toast(e.message)}else clock('ยังอัปเดตไม่ได้ จะลองใหม่อัตโนมัติ')}syncing=false}
+ catch(e){if(e.code=='login'&&role==S.role){S={...EMPTY,...(PUB||{})};session=null;put(sessionStorage,'sgo-s',null);route(true);toast(e.message)}else clock('ยังอัปเดตไม่ได้ จะลองใหม่อัตโนมัติ')}syncing=false;if(again){again=false;sync(true)}}
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok({name:f.name,type:f.type,data:r.result.split(',')[1]});r.onerror=no;r.readAsDataURL(f)});
 const fileOk=f=>['application/pdf','image/jpeg','image/png'].includes(f.type)?f.size<=8e6||(toast('ไฟล์ต้องไม่เกิน 8 MB'),false):(toast('รับเฉพาะ PDF, JPG และ PNG'),false);
 // ย่อรูปก่อนส่ง และตัดข้อมูลตำแหน่ง GPS ที่ติดมากับภาพ
@@ -357,6 +360,6 @@ $('dv').addEventListener('submit',async e=>{e.preventDefault();const F=e.target.
 $('mode').textContent=LIVE?'ข้อมูลใหม่แสดงหลังผู้ตรวจอนุมัติ ข้อมูลย้อนหลังระดับอาคารรวบรวมถึง 24 ธันวาคม 2569 และอยู่ระหว่างตรวจสอบความถูกต้อง':!DEMO?'ข้อมูลย้อนหลังระดับอาคารรวบรวมถึง 24 ธันวาคม 2569':'โหมดตัวอย่าง สิ่งที่กรอกเก็บอยู่ในเบราว์เซอร์ของผู้กรอกเท่านั้น ข้อมูลย้อนหลังรวบรวมถึง 24 ธันวาคม 2569';
 if(DEMO)S={...EMPTY,...demo('load',{})};
 route(true);
-if(LIVE){setInterval(sync,SYNC);document.addEventListener('visibilitychange',()=>{if(!document.hidden){seen=Date.now();sync(true)}});for(const e of['pointerdown','keydown'])addEventListener(e,()=>{const old=Date.now()-seen>9e5;seen=Date.now();if(old)sync(true)},{passive:true});(async()=>{try{PUB=await call();clock();if(!S.role)S={...EMPTY,...PUB};route(true)}catch(e){toast('โหลดข้อมูลล่าสุดไม่ได้ กำลังแสดงข้อมูลย้อนหลังเดิม')}
+if(LIVE){setInterval(sync,SYNC);const wake=()=>{if(document.hidden)return;seen=Date.now();if(!syncing)clock('กำลังตรวจข้อมูลใหม่…');sync(true)};document.addEventListener('visibilitychange',wake);addEventListener('focus',wake);for(const e of['pointerdown','keydown'])addEventListener(e,()=>{const old=Date.now()-seen>IDLE;seen=touch=Date.now();if(old)sync(true)},{passive:true});(async()=>{try{PUB=await call();clock();if(!S.role)S={...EMPTY,...PUB};route(true)}catch(e){toast('โหลดข้อมูลล่าสุดไม่ได้ กำลังแสดงข้อมูลย้อนหลังเดิม')}
  session=get(sessionStorage,'sgo-s');if(session)try{S={...EMPTY,...await call({action:'load'})};route(true)}catch(e){session=null;put(sessionStorage,'sgo-s',null)}})()}
 }
